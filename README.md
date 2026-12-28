@@ -1,5 +1,7 @@
 # passive-liveness-kit
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Ultra-lightweight, 100% offline, zero-ML passive liveness and screen-replay detection library for Kotlin and Java, engineered for long-duration, low-frequency camera sessions.
 
 ## Why This Exists
@@ -108,3 +110,7 @@ int score = summary.getLivenessScore();
    Many budget or fixed-focus cameras report `LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED`, `0f` diopters, or missing lens metadata. `ScaleParadoxAnalyzer` treats these safely as `OpticsStatus.UNSUPPORTED` / `INVALID_DATA`, and `PassiveLivenessEngine` switches cleanly to `LivenessMode.HASH_ONLY_FALLBACK` with zero spoof penalty so genuine users on uncalibrated hardware are never blocked.
 3. **Why Checks Should Run on Live 480p/720p RAM Frames:**
    Run `FrameConverters` and `DHashCalculator` on uncompressed 480p/720p CameraX `ImageProxy` Y-plane frames in RAM before any video encoding or downscaling. Even if your app archives low-resolution compressed video for storage, compressed artifacts and tiny resolutions can distort face bounding-box height ratios and introduce quantization differences across frames.
+
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

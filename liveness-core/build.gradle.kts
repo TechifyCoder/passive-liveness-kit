@@ -25,6 +25,15 @@ publishing {
         register<MavenPublication>("release") {
             from(components["java"])
             artifactId = "liveness-core"
+
+            pom {
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+            }
         }
     }
 }

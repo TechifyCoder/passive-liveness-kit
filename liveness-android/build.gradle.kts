@@ -46,6 +46,15 @@ afterEvaluate {
             register<MavenPublication>("release") {
                 from(components["release"])
                 artifactId = "liveness-android"
+
+                pom {
+                    licenses {
+                        license {
+                            name.set("MIT License")
+                            url.set("https://opensource.org/licenses/MIT")
+                        }
+                    }
+                }
             }
         }
     }
