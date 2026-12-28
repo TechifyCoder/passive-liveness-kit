@@ -6,15 +6,17 @@
 - [x] Create `SPEC.md` locking architectural contract
 - [x] Create `PROGRESS.md` for phase and signature tracking
 - [x] Initialize Gradle multi-module setup (`settings.gradle.kts`, root `build.gradle.kts`, `gradle.properties`, `.gitignore`, Gradle wrapper, `jitpack.yml` with `jdk: openjdk17`)
-- [ ] Configure `:liveness-core` (`org.jetbrains.kotlin.jvm`) and `:liveness-android` (`com.android.library`, `minSdk = 30`, `compileSdk = 35`, `api(project(":liveness-core"))`)
+- [x] Configure `:liveness-core` (`org.jetbrains.kotlin.jvm`, JVM 17 toolchain, JUnit 5, `maven-publish` `"release"` publication)
+- [ ] Configure `:liveness-android` (`com.android.library`, `minSdk = 30`, `compileSdk = 35`, `api(project(":liveness-core"))`) — Phase 4
 
 ### Phase 1: Core Models & Contracts (`:liveness-core` `.model`)
-- [ ] Implement core data models and enums in `com.passiveliveness.core.model` (e.g., `GrayscaleFrame`, `OpticsData`, `OpticsStatus`, `SessionSummary`, and configuration/result types)
-- [ ] Enforce Java interoperability (`@JvmOverloads`, clean types, no Kotlin-only inline/value classes in public signatures) and zero `android.*` imports
+- [x] Implement input models & configuration (`LivenessConfig`, `CalibrationLevel`, `GrayscaleFrame`, `FaceBox`, `OpticsData`) with `@JvmOverloads` and zero `android.*` imports
+- [x] Implement output/status models (`OpticsStatus`, `LivenessMode`, `SpoofFlag`, `OpticsCheckResult`, `DHashCheckResult`, `FrameCheckResult`, `SessionSummary`) in `com.passiveliveness.core.model`
+- [x] Enforce Java interoperability (`@JvmOverloads`, clean types, no Kotlin-only inline/value classes in public signatures) and unit tests (`ModelsTest`) across all Phase 1 models
 
 ### Phase 2: Core Algorithms (`:liveness-core` `.algorithm`)
-- [ ] Implement `DHashCalculator` (9x8 downscale, unsigned `toInt() and 0xFF` horizontal comparison, 64-bit `Long` hash, Hamming distance)
-- [ ] Implement `TemporalHashAnalyzer` (`STATIC_IMAGE_FROZEN`, `INTRA_SESSION_LOOP` >= 3 frames, `CROSS_DAY_REPLAY`, static freeze guard for still students)
+- [x] Implement `DHashCalculator` (9x8 area-averaged downscale, unsigned `toInt() and 0xFF` horizontal comparison, 64-bit `Long` hash, Hamming distance)
+- [x] Implement `TemporalHashAnalyzer` (`STATIC_IMAGE_FROZEN`, `INTRA_SESSION_LOOP` >= 3 frames, `CROSS_DAY_REPLAY`, static freeze guard for still students)
 - [ ] Implement `ScaleParadoxAnalyzer` (pinhole camera equation, `OpticsStatus.UNSUPPORTED` fallback when `opticsData == null`, `calibrationLevel == UNCALIBRATED`, or any input `<= 0`)
 - [ ] Add unit tests covering all algorithms and edge cases
 
@@ -36,28 +38,70 @@
 
 ## Implemented Files & Public Signatures
 
-### Root Build & Configuration Files (No Kotlin or module Gradle files yet)
-- `settings.gradle.kts` — Root name `passive-liveness-kit`, `google()` / `mavenCentral()` repositories, includes `:liveness-core` (`:liveness-android` commented out until Phase 4).
+### Root Build & Configuration Files
+- `settings.gradle.kts` — Root name `passive-liveness-kit`, Foojay toolchain resolver (`0.9.0`), `google()` / `mavenCentral()` repositories, includes `:liveness-core` (`:liveness-android` commented out until Phase 4).
 - `build.gradle.kts` — Root plugin declarations (`apply false`): `org.jetbrains.kotlin.jvm` (`2.0.21`), `org.jetbrains.kotlin.android` (`2.0.21`), `com.android.library` (`8.7.3`).
 - `gradle.properties` — JVM args, AndroidX, Kotlin official code style, `GROUP=com.github.passiveliveness`, `VERSION_NAME=0.1.0`.
 - `jitpack.yml` — Configured with `jdk: openjdk17`.
 - `.gitignore` — Standard Android/Kotlin/Gradle ignores (preserving `gradle/wrapper/gradle-wrapper.jar`).
 - `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties` — Gradle `8.11.1` wrapper.
-- `liveness-core/` — Empty placeholder directory so Gradle configures `:liveness-core` cleanly before Phase 1.
+- `liveness-core/build.gradle.kts` — Pure Kotlin JVM library (`org.jetbrains.kotlin.jvm`, `java-library`, `maven-publish`), `jvmToolchain(17)`, JUnit 5, `MavenPublication("release")` with `artifactId = "liveness-core"`, stdlib-only `runtimeClasspath`.
 
-*(No Kotlin source files or public signatures implemented yet.)*
+### `:liveness-core` Production Sources (`com.passiveliveness.core.model`)
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/model/LivenessConfig.kt`
+  - `data class LivenessConfig @JvmOverloads constructor(...)`:
+    - `minValidFaceHeightCm: Float = 11.0f`
+    - `maxValidFaceHeightCm: Float = 35.0f`
+    - `staticHammingThreshold: Int = 1`
+    - `maxConsecutiveStaticFrames: Int = 4`
+    - `loopHammingThreshold: Int = 4`
+    - `minLoopSequenceLength: Int = 3`
+    - `crossDayHammingThreshold: Int = 4`
+    - `minCrossDayMatchesToFlag: Int = 3`
+    - `maxConsecutiveFaceMisses: Int = 4`
+    - `minFacePresenceRatio: Float = 0.70f`
+    - `minPassScore: Int = 65`
+    - `minOpticsSpoofFramesToFlag: Int = 2`
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/model/FrameInputs.kt`
+  - `enum class CalibrationLevel` (`CALIBRATED`, `APPROXIMATE`, `UNCALIBRATED`, `UNKNOWN`)
+  - `class GrayscaleFrame @JvmOverloads constructor(val pixels: ByteArray, val width: Int, val height: Int, val timestampMs: Long = System.currentTimeMillis())`
+  - `data class FaceBox @JvmOverloads constructor(val heightRatio: Float, val confidence: Float = 1.0f)`
+  - `data class OpticsData @JvmOverloads constructor(val focusDistanceDiopters: Float, val focalLengthMm: Float, val sensorAxisMm: Float, val calibrationLevel: CalibrationLevel = CalibrationLevel.UNKNOWN)`
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/model/LivenessResults.kt`
+  - `enum class OpticsStatus` (`VALID_HUMAN_SCALE`, `TOO_SMALL_LIKELY_SCREEN`, `TOO_LARGE_ANOMALY`, `UNSUPPORTED`, `INVALID_DATA`)
+  - `enum class LivenessMode` (`FULL_OPTICS_AND_HASH`, `HASH_ONLY_FALLBACK`)
+  - `enum class SpoofFlag` (`SCREEN_SCALE_PARADOX`, `STATIC_IMAGE_FROZEN`, `INTRA_SESSION_LOOP`, `CROSS_DAY_REPLAY`, `NO_FACE_DETECTED`, `CONSECUTIVE_MISS_LIMIT_EXCEEDED`, `LOW_FACE_PRESENCE`)
+  - `data class OpticsCheckResult(val status: OpticsStatus, val estimatedFaceHeightCm: Float?, val focusDistanceMeters: Float?)`
+  - `data class DHashCheckResult(val frameHash: Long, val minDistanceToPrevious: Int?, val isStaticFlagged: Boolean, val isLoopDetected: Boolean, val isCrossDayReplayDetected: Boolean)`
+  - `data class FrameCheckResult(val frameIndex: Int, val timestampMs: Long, val faceDetected: Boolean, val opticsResult: OpticsCheckResult, val hashResult: DHashCheckResult, val flags: Set<SpoofFlag>, val modeUsed: LivenessMode)`
+  - `data class SessionSummary(val totalFrames: Int, val framesWithFace: Int, val facePresenceRatio: Float, val livenessScore: Int, val isPassed: Boolean, val modeUsed: LivenessMode, val triggeredFlags: Set<SpoofFlag>, val opticsSpoofFrameCount: Int, val opticsValidFrameCount: Int, val sessionHashes: LongArray)` (content-based `equals`/`hashCode`)
+
+### `:liveness-core` Production Sources (`com.passiveliveness.core.algorithm`)
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/algorithm/DHashCalculator.kt`
+  - `object DHashCalculator`:
+    - `@JvmStatic fun compute(frame: GrayscaleFrame): Long`
+    - `@JvmStatic fun hammingDistance(hashA: Long, hashB: Long): Int`
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/algorithm/TemporalHashAnalyzer.kt`
+  - `class TemporalHashAnalyzer @JvmOverloads constructor(private val config: LivenessConfig = LivenessConfig())`:
+    - `@JvmOverloads fun reset(historicalHashes: LongArray = LongArray(0))`
+    - `fun analyze(frameHash: Long): DHashCheckResult`
+    - `fun exportSessionHashes(): LongArray`
+
+### `:liveness-core` Test Sources
+- `liveness-core/src/test/kotlin/com/passiveliveness/core/model/ModelsTest.kt` — 7 unit tests covering `LivenessConfig`, `GrayscaleFrame`, `FaceBox`, `OpticsData`, and `SessionSummary`.
+- `liveness-core/src/test/kotlin/com/passiveliveness/core/algorithm/DHashCalculatorTest.kt` — 7 unit tests covering identical frames, signed-byte-crossing horizontal gradients, `+25` brightness shift invariance, `±3` sensor noise resilience on `640x480`, inverted scenes, edge dimensions (`9x8`, `137x99`, `1280x720`), and Hamming distance math.
 
 ---
 
 ## Last Build Status
 
-- **Status:** `BUILD SUCCESSFUL` (`./gradlew tasks` and `./gradlew projects` passed with 0 errors)
+- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-core:compileKotlin --rerun-tasks` compiled `TemporalHashAnalyzer.kt` cleanly with zero errors and zero warnings; prior `:liveness-core:test` run: 14/14 tests passed)
 - **Toolchain Versions:**
   - **Gradle Wrapper:** `8.11.1`
   - **Kotlin:** `2.0.21` (`org.jetbrains.kotlin.jvm`, `org.jetbrains.kotlin.android`)
   - **Android Gradle Plugin (AGP):** `8.7.3` (`com.android.library`)
-  - **Target JitPack JDK:** `openjdk17`
-  - **Local Verification JDK:** `21.0.11` (`C:\Users\satish patel\.jdks\jbr-21.0.11` via `JAVA_HOME`)
+  - **Target / Provisioned Toolchain JDK:** `17` (Temurin `17.0.21.1+2` provisioned locally via Foojay `0.9.0`; `openjdk17` on JitPack)
+  - **JUnit:** `5.11.3` (`org.junit.jupiter:junit-jupiter:5.11.3` + `org.junit.platform:junit-platform-launcher`)
 - **Last Checked:** 2026-12-28
 
 ---
@@ -65,5 +109,5 @@
 ## Known Notes / Decisions
 
 - **2026-12-28:** Locked architectural contract in `SPEC.md`. `:liveness-core` must remain 100% pure Kotlin JVM (KMP-ready, primitive `ByteArray` pixels, zero `android.*` imports, strict Java interoperability). `:liveness-android` serves strictly as a thin adapter (`minSdk = 30`, `compileSdk = 35`) with zero permissions, services, alarms, network, or ML dependencies.
-- **2026-12-28:** Initialized Gradle Wrapper `8.11.1` (8.9+ compatible with AGP `8.7.3`, Kotlin `2.0.21`, and JDK 17/21). Added an empty `liveness-core/` directory because Gradle disallows `include(":liveness-core")` when the module directory does not exist on disk; `:liveness-android` remains commented out in `settings.gradle.kts` until Phase 4.
-- **2026-12-28:** Default `java` on local Windows `PATH` is JDK 25, which is unsupported by Gradle `8.11.1` / AGP `8.7.3` / Kotlin `2.0.21`. Local Gradle verification was executed with `JAVA_HOME=C:\Users\satish patel\.jdks\jbr-21.0.11` (JDK 21), without hardcoding any machine-specific `org.gradle.java.home` into `gradle.properties`.
+- **2026-12-28:** Initialized Gradle Wrapper `8.11.1` (8.9+ compatible with AGP `8.7.3`, Kotlin `2.0.21`, and JDK 17/21). `:liveness-android` remains commented out in `settings.gradle.kts` until Phase 4.
+- **2026-12-28:** Default `java` on local Windows `PATH` is JDK 25, which is unsupported by Gradle `8.11.1` / AGP `8.7.3` / Kotlin `2.0.21`. Added `org.gradle.toolchains.foojay-resolver-convention` (`0.9.0`) to `settings.gradle.kts` so `jvmToolchain(17)` auto-provisions OpenJDK 17 (`Temurin-17.0.21.1+2`) cleanly when JDK 17 is absent locally, and ran Gradle with `JAVA_HOME` pointing to JDK 21/17 without hardcoding any machine-local path in `gradle.properties`.
