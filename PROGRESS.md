@@ -25,10 +25,10 @@
 - [x] Add unit tests for long-duration low-frequency sessions, replay detections, fallback weighting, and Java-interop consumption (`PassiveLivenessEngineTest`, `JavaInteropTest`)
 
 ### Phase 4: Android Thin Adapter (`:liveness-android`)
-- [ ] Implement `Bitmap` and CameraX `ImageProxy` (Y-plane) converters to `GrayscaleFrame` in `com.passiveliveness.android`
-- [ ] Implement `OpticsData` extraction via `CameraCharacteristics` + `Camera2Interop`
-- [ ] Implement thin Android facade delegating to `:liveness-core`
-- [ ] Add tests validating frame/Y-plane conversion and optics metadata extraction
+- [x] Implement `Bitmap` and CameraX `ImageProxy` (Y-plane) converters to `GrayscaleFrame` in `com.passiveliveness.android` (`FrameConverters`)
+- [x] Implement `OpticsData` extraction via `CameraCharacteristics` + `Camera2Interop` (`FocusDistanceTracker`, `CameraOpticsExtractor`)
+- [x] Implement thin Android facade delegating to `:liveness-core` (`AndroidLivenessAdapter`)
+- [x] Add tests validating frame/Y-plane conversion and optics metadata extraction (`AndroidAdapterUnitTest`)
 
 ### Phase 5: Publishing & Verification
 - [ ] Configure `maven-publish` for `:liveness-core` and `:liveness-android` and verify `jitpack.yml` (`jdk: openjdk17`)
@@ -101,6 +101,34 @@
     - `@Synchronized fun finishSession(): SessionSummary`
     - `@Synchronized fun reset()`
 
+### `:liveness-android` Production Sources (`com.passiveliveness.android`)
+- `liveness-android/src/main/kotlin/com/passiveliveness/android/FrameConverters.kt`
+  - `object FrameConverters`:
+    - `@JvmStatic @JvmOverloads fun fromBitmap(bitmap: Bitmap, timestampMs: Long = System.currentTimeMillis()): GrayscaleFrame`
+    - `@JvmStatic @JvmOverloads fun fromYPlane(yBuffer: ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int, timestampMs: Long = System.currentTimeMillis()): GrayscaleFrame`
+    - `@JvmStatic @JvmOverloads fun fromImageProxy(imageProxy: ImageProxy, timestampMs: Long = System.currentTimeMillis()): GrayscaleFrame`
+- `liveness-android/src/main/kotlin/com/passiveliveness/android/FocusDistanceTracker.kt`
+  - `class FocusDistanceTracker : CameraCaptureSession.CaptureCallback`:
+    - `@Volatile var latestFocusDistanceDiopters: Float?` (private set)
+    - `@Volatile var lastUpdatedTimestampMs: Long` (private set)
+    - `fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult)`
+    - `fun reset()`
+    - `@JvmOverloads fun getLatestFocusDistance(maxAgeMs: Long = 5000L): Float?`
+- `liveness-android/src/main/kotlin/com/passiveliveness/android/CameraOpticsExtractor.kt`
+  - `object CameraOpticsExtractor`:
+    - `@JvmStatic fun resolveSensorAxisMm(physicalWidthMm: Float, physicalHeightMm: Float, imageRotationDegrees: Int): Float`
+    - `@JvmStatic fun mapCalibrationLevel(androidCalibration: Int?): CalibrationLevel`
+    - `@JvmStatic fun extractOpticsData(characteristics: CameraCharacteristics, focusDistanceDiopters: Float?, imageRotationDegrees: Int): OpticsData`
+    - `@JvmStatic @JvmOverloads fun extractOpticsData(characteristics: CameraCharacteristics, tracker: FocusDistanceTracker, imageRotationDegrees: Int, maxAgeMs: Long = 5000L): OpticsData`
+    - `@JvmStatic fun isOpticsSupported(characteristics: CameraCharacteristics): Boolean`
+- `liveness-android/src/main/kotlin/com/passiveliveness/android/AndroidLivenessAdapter.kt`
+  - `class AndroidLivenessAdapter @JvmOverloads constructor(config: LivenessConfig = LivenessConfig())`:
+    - `@JvmOverloads fun startSession(historicalHashes: LongArray = LongArray(0))`
+    - `@JvmOverloads fun processBitmap(bitmap: Bitmap, faceBox: FaceBox?, opticsData: OpticsData? = null, timestampMs: Long = System.currentTimeMillis()): FrameCheckResult`
+    - `@JvmOverloads fun processImageProxy(imageProxy: ImageProxy, faceBox: FaceBox?, opticsData: OpticsData? = null, timestampMs: Long = System.currentTimeMillis()): FrameCheckResult`
+    - `fun finishSession(): SessionSummary`
+    - `fun reset()`
+
 ### `:liveness-core` Test Sources
 - `liveness-core/src/test/kotlin/com/passiveliveness/core/model/ModelsTest.kt` — 7 unit tests covering `LivenessConfig`, `GrayscaleFrame`, `FaceBox`, `OpticsData`, and `SessionSummary`.
 - `liveness-core/src/test/kotlin/com/passiveliveness/core/algorithm/DHashCalculatorTest.kt` — 7 unit tests covering identical frames, signed-byte-crossing horizontal gradients, `+25` brightness shift invariance, `±3` sensor noise resilience on `640x480`, inverted scenes, edge dimensions (`9x8`, `137x99`, `1280x720`), and Hamming distance math.
@@ -109,11 +137,14 @@
 - `liveness-core/src/test/kotlin/com/passiveliveness/core/engine/PassiveLivenessEngineTest.kt` — 8 unit tests covering 40-frame 30-min study session, single autofocus glitch tolerance, laptop screen spoof failure, fallback-mode intra-session loop attack, cross-day replay attack, uncalibrated/null optics fallback (`100` score), consecutive misses exceeded, and empty session.
 - `liveness-core/src/test/java/com/passiveliveness/core/JavaInteropTest.java` — 1 pure Java JUnit 5 test verifying default `@JvmOverloads` constructors/methods and `DHashCalculator`/`PassiveLivenessEngine` consumption from Java.
 
+### `:liveness-android` Test Sources
+- `liveness-android/src/test/kotlin/com/passiveliveness/android/AndroidAdapterUnitTest.kt` — 6 JUnit 4 unit tests covering `FrameConverters.fromYPlane` (tightly packed, row-padded, interleaved stride `2`, non-mutation of caller `ByteBuffer.position()`), `CameraOpticsExtractor.resolveSensorAxisMm` (`0`, `90`, `180`, `270`, `-90`), and `CameraOpticsExtractor.mapCalibrationLevel` (all Android constants + `null` + unknown).
+
 ---
 
 ## Last Build Status
 
-- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-android:assembleDebug :liveness-core:test` passed — `liveness-android-debug.aar` built with CameraX `1.4.0` + zero permissions/services in merged manifest; `:liveness-core:test` 35/35 Kotlin & Java tests passed, 0 skipped, 0 failures, 0 errors; `liveness-core-0.1.0.jar`: 39,682 bytes)
+- **Status:** `BUILD SUCCESSFUL` (`./gradlew check` passed across both modules — `:liveness-core:test`: 35/35 Kotlin & Java tests passed; `:liveness-android:testDebugUnitTest` & `:liveness-android:testReleaseUnitTest`: 6/6 unit tests passed; 0 skipped, 0 failures, 0 errors; Android Lint: 0 errors, 2 informational `GradleDependency` warnings on CameraX `1.4.0`)
 - **Toolchain Versions:**
   - **Gradle Wrapper:** `8.11.1`
   - **Kotlin:** `2.0.21` (`org.jetbrains.kotlin.jvm`, `org.jetbrains.kotlin.android`)
