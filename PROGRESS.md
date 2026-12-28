@@ -31,8 +31,8 @@
 - [x] Add tests validating frame/Y-plane conversion and optics metadata extraction (`AndroidAdapterUnitTest`)
 
 ### Phase 5: Publishing & Verification
-- [ ] Configure `maven-publish` for `:liveness-core` and `:liveness-android` and verify `jitpack.yml` (`jdk: openjdk17`)
-- [ ] Verify offline/zero-permission/zero-ML constraints, <50 KB artifact footprint target, and passing Gradle build & test suite (`publishToMavenLocal`)
+- [x] Configure `maven-publish` for `:liveness-core` and `:liveness-android` and verify `jitpack.yml` (`jdk: openjdk17`)
+- [x] Verify offline/zero-permission/zero-ML constraints, <50 KB artifact footprint target, R8/ProGuard consumer rules, `README.md`, and passing `./gradlew clean check publishToMavenLocal`
 
 ---
 
@@ -48,7 +48,8 @@
 - `liveness-core/build.gradle.kts` — Pure Kotlin JVM library (`org.jetbrains.kotlin.jvm`, `java-library`, `maven-publish`), `jvmToolchain(17)`, JUnit 5, `MavenPublication("release")` with `artifactId = "liveness-core"`, stdlib-only `runtimeClasspath`.
 - `liveness-android/build.gradle.kts` — Android library adapter (`com.android.library`, `org.jetbrains.kotlin.android`, `maven-publish`), `namespace = "com.passiveliveness.android"`, `compileSdk = 35`, `minSdk = 30`, Java/Kotlin 17, `api(project(":liveness-core"))`, `androidx.camera:camera-core:1.4.0`, `androidx.camera:camera-camera2:1.4.0`, `junit:junit:4.13.2`, `MavenPublication("release")` with `artifactId = "liveness-android"`.
 - `liveness-android/src/main/AndroidManifest.xml` — Minimal `<manifest />` with zero `<uses-permission>`, `<service>`, or `<activity>` tags.
-- `liveness-android/consumer-rules.pro` — Consumer ProGuard/R8 placeholder for Phase 5.
+- `liveness-android/consumer-rules.pro` — Keeps public/protected API classes, enums, and Kotlin metadata in `com.passiveliveness.core.**` and `com.passiveliveness.android.**` safe under R8/ProGuard minification.
+- `README.md` — Problem statement, highlights, JitPack installation coordinates for `:liveness-core` and `:liveness-android`, Kotlin & Java usage examples, and Honest Limitations & Threat Model.
 
 ### `:liveness-core` Production Sources (`com.passiveliveness.core.model`)
 - `liveness-core/src/main/kotlin/com/passiveliveness/core/model/LivenessConfig.kt`
@@ -144,7 +145,14 @@
 
 ## Last Build Status
 
-- **Status:** `BUILD SUCCESSFUL` (`./gradlew check` passed across both modules — `:liveness-core:test`: 35/35 Kotlin & Java tests passed; `:liveness-android:testDebugUnitTest` & `:liveness-android:testReleaseUnitTest`: 6/6 unit tests passed; 0 skipped, 0 failures, 0 errors; Android Lint: 0 errors, 2 informational `GradleDependency` warnings on CameraX `1.4.0`)
+- **Status:** `BUILD SUCCESSFUL` (`./gradlew clean check publishToMavenLocal` passed cleanly across both modules)
+  - **`:liveness-core:test`:** 35/35 Kotlin & Java tests passed (`ModelsTest` 7, `DHashCalculatorTest` 7, `TemporalHashAnalyzerTest` 6, `ScaleParadoxAnalyzerTest` 6, `PassiveLivenessEngineTest` 8, `JavaInteropTest` 1); 0 skipped, 0 failures, 0 errors.
+  - **`:liveness-android:testDebugUnitTest` & `:liveness-android:testReleaseUnitTest`:** 6/6 unit tests passed (`AndroidAdapterUnitTest`); 0 skipped, 0 failures, 0 errors.
+  - **Android Lint (`:liveness-android:lintDebug`):** 0 errors, 2 informational `GradleDependency` warnings for CameraX `1.4.0`.
+  - **Published Maven Local Artifacts (`~/.m2/repository/com/github/passiveliveness/`):**
+    - `liveness-core-0.1.0.jar`: `39,682` bytes (~38.8 KB) + `liveness-core-0.1.0.pom` (`1,008` bytes)
+    - `liveness-android-0.1.0.aar`: `13,187` bytes (~12.9 KB) + `liveness-android-0.1.0-sources.jar` (`5,783` bytes) + `liveness-android-0.1.0.pom` (`1,617` bytes)
+  - **Release Manifest Check:** Only `<uses-sdk android:minSdkVersion="30" />` — zero permissions, zero services, zero `android.*` imports in `:liveness-core`.
 - **Toolchain Versions:**
   - **Gradle Wrapper:** `8.11.1`
   - **Kotlin:** `2.0.21` (`org.jetbrains.kotlin.jvm`, `org.jetbrains.kotlin.android`)
