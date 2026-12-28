@@ -21,5 +21,4 @@ dependencyResolutionManagement {
 rootProject.name = "passive-liveness-kit"
 
 include(":liveness-core")
-// Uncomment in Phase 4 once :liveness-android module build configuration is added:
-// include(":liveness-android")
+include(":liveness-android")

@@ -7,7 +7,7 @@
 - [x] Create `PROGRESS.md` for phase and signature tracking
 - [x] Initialize Gradle multi-module setup (`settings.gradle.kts`, root `build.gradle.kts`, `gradle.properties`, `.gitignore`, Gradle wrapper, `jitpack.yml` with `jdk: openjdk17`)
 - [x] Configure `:liveness-core` (`org.jetbrains.kotlin.jvm`, JVM 17 toolchain, JUnit 5, `maven-publish` `"release"` publication)
-- [ ] Configure `:liveness-android` (`com.android.library`, `minSdk = 30`, `compileSdk = 35`, `api(project(":liveness-core"))`) — Phase 4
+- [x] Configure `:liveness-android` (`com.android.library`, `minSdk = 30`, `compileSdk = 35`, `api(project(":liveness-core"))`)
 
 ### Phase 1: Core Models & Contracts (`:liveness-core` `.model`)
 - [x] Implement input models & configuration (`LivenessConfig`, `CalibrationLevel`, `GrayscaleFrame`, `FaceBox`, `OpticsData`) with `@JvmOverloads` and zero `android.*` imports
@@ -39,13 +39,16 @@
 ## Implemented Files & Public Signatures
 
 ### Root Build & Configuration Files
-- `settings.gradle.kts` — Root name `passive-liveness-kit`, Foojay toolchain resolver (`0.9.0`), `google()` / `mavenCentral()` repositories, includes `:liveness-core` (`:liveness-android` commented out until Phase 4).
+- `settings.gradle.kts` — Root name `passive-liveness-kit`, Foojay toolchain resolver (`0.9.0`), `google()` / `mavenCentral()` repositories, includes `:liveness-core` and `:liveness-android`.
 - `build.gradle.kts` — Root plugin declarations (`apply false`): `org.jetbrains.kotlin.jvm` (`2.0.21`), `org.jetbrains.kotlin.android` (`2.0.21`), `com.android.library` (`8.7.3`).
 - `gradle.properties` — JVM args, AndroidX, Kotlin official code style, `GROUP=com.github.passiveliveness`, `VERSION_NAME=0.1.0`.
 - `jitpack.yml` — Configured with `jdk: openjdk17`.
 - `.gitignore` — Standard Android/Kotlin/Gradle ignores (preserving `gradle/wrapper/gradle-wrapper.jar`).
 - `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties` — Gradle `8.11.1` wrapper.
 - `liveness-core/build.gradle.kts` — Pure Kotlin JVM library (`org.jetbrains.kotlin.jvm`, `java-library`, `maven-publish`), `jvmToolchain(17)`, JUnit 5, `MavenPublication("release")` with `artifactId = "liveness-core"`, stdlib-only `runtimeClasspath`.
+- `liveness-android/build.gradle.kts` — Android library adapter (`com.android.library`, `org.jetbrains.kotlin.android`, `maven-publish`), `namespace = "com.passiveliveness.android"`, `compileSdk = 35`, `minSdk = 30`, Java/Kotlin 17, `api(project(":liveness-core"))`, `androidx.camera:camera-core:1.4.0`, `androidx.camera:camera-camera2:1.4.0`, `junit:junit:4.13.2`, `MavenPublication("release")` with `artifactId = "liveness-android"`.
+- `liveness-android/src/main/AndroidManifest.xml` — Minimal `<manifest />` with zero `<uses-permission>`, `<service>`, or `<activity>` tags.
+- `liveness-android/consumer-rules.pro` — Consumer ProGuard/R8 placeholder for Phase 5.
 
 ### `:liveness-core` Production Sources (`com.passiveliveness.core.model`)
 - `liveness-core/src/main/kotlin/com/passiveliveness/core/model/LivenessConfig.kt`
@@ -110,7 +113,7 @@
 
 ## Last Build Status
 
-- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-core:test --rerun-tasks` passed — 35/35 Kotlin & Java tests passed: `ModelsTest` 7/7, `DHashCalculatorTest` 7/7, `TemporalHashAnalyzerTest` 6/6, `ScaleParadoxAnalyzerTest` 6/6, `PassiveLivenessEngineTest` 8/8, `JavaInteropTest` 1/1; 0 skipped, 0 failures, 0 errors; `liveness-core-0.1.0.jar`: 39,682 bytes; zero `android.*` imports)
+- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-android:assembleDebug :liveness-core:test` passed — `liveness-android-debug.aar` built with CameraX `1.4.0` + zero permissions/services in merged manifest; `:liveness-core:test` 35/35 Kotlin & Java tests passed, 0 skipped, 0 failures, 0 errors; `liveness-core-0.1.0.jar`: 39,682 bytes)
 - **Toolchain Versions:**
   - **Gradle Wrapper:** `8.11.1`
   - **Kotlin:** `2.0.21` (`org.jetbrains.kotlin.jvm`, `org.jetbrains.kotlin.android`)
@@ -124,5 +127,5 @@
 ## Known Notes / Decisions
 
 - **2026-12-28:** Locked architectural contract in `SPEC.md`. `:liveness-core` must remain 100% pure Kotlin JVM (KMP-ready, primitive `ByteArray` pixels, zero `android.*` imports, strict Java interoperability). `:liveness-android` serves strictly as a thin adapter (`minSdk = 30`, `compileSdk = 35`) with zero permissions, services, alarms, network, or ML dependencies.
-- **2026-12-28:** Initialized Gradle Wrapper `8.11.1` (8.9+ compatible with AGP `8.7.3`, Kotlin `2.0.21`, and JDK 17/21). `:liveness-android` remains commented out in `settings.gradle.kts` until Phase 4.
+- **2026-12-28:** Initialized Gradle Wrapper `8.11.1` (8.9+ compatible with AGP `8.7.3`, Kotlin `2.0.21`, and JDK 17/21). Enabled `:liveness-android` in `settings.gradle.kts` (`compileSdk = 35`, `minSdk = 30`) with Android SDK Build-Tools `34.0.0` and Platform `35` installed locally.
 - **2026-12-28:** Default `java` on local Windows `PATH` is JDK 25, which is unsupported by Gradle `8.11.1` / AGP `8.7.3` / Kotlin `2.0.21`. Added `org.gradle.toolchains.foojay-resolver-convention` (`0.9.0`) to `settings.gradle.kts` so `jvmToolchain(17)` auto-provisions OpenJDK 17 (`Temurin-17.0.21.1+2`) cleanly when JDK 17 is absent locally, and ran Gradle with `JAVA_HOME` pointing to JDK 21/17 without hardcoding any machine-local path in `gradle.properties`.
