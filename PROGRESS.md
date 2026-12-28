@@ -17,12 +17,12 @@
 ### Phase 2: Core Algorithms (`:liveness-core` `.algorithm`)
 - [x] Implement `DHashCalculator` (9x8 area-averaged downscale, unsigned `toInt() and 0xFF` horizontal comparison, 64-bit `Long` hash, Hamming distance)
 - [x] Implement `TemporalHashAnalyzer` (`STATIC_IMAGE_FROZEN`, `INTRA_SESSION_LOOP` >= 3 frames, `CROSS_DAY_REPLAY`, static freeze guard for still students)
-- [ ] Implement `ScaleParadoxAnalyzer` (pinhole camera equation, `OpticsStatus.UNSUPPORTED` fallback when `opticsData == null`, `calibrationLevel == UNCALIBRATED`, or any input `<= 0`)
-- [ ] Add unit tests covering all algorithms and edge cases
+- [x] Implement `ScaleParadoxAnalyzer` (pinhole camera equation, `OpticsStatus.UNSUPPORTED` fallback when `opticsData == null` or `calibrationLevel == UNCALIBRATED`, `OpticsStatus.INVALID_DATA` for invalid/non-positive inputs)
+- [x] Add unit tests covering all algorithms and edge cases (`DHashCalculatorTest`, `TemporalHashAnalyzerTest`, `ScaleParadoxAnalyzerTest`)
 
 ### Phase 3: Session Engine (`:liveness-core` `.engine`)
-- [ ] Implement `PassiveLivenessEngine` (frame check orchestration, face presence ratio & consecutive misses tracking, dynamic weights between `FULL_OPTICS_AND_HASH` and `HASH_ONLY_FALLBACK`, 0–100 score + `SessionSummary`)
-- [ ] Add unit tests for long-duration low-frequency sessions, replay detections, fallback weighting, and Java-interop consumption
+- [x] Implement `PassiveLivenessEngine` (frame check orchestration, face presence ratio & consecutive misses tracking, dynamic weights between `FULL_OPTICS_AND_HASH` and `HASH_ONLY_FALLBACK`, 0–100 score + `SessionSummary`)
+- [x] Add unit tests for long-duration low-frequency sessions, replay detections, fallback weighting, and Java-interop consumption (`PassiveLivenessEngineTest`, `JavaInteropTest`)
 
 ### Phase 4: Android Thin Adapter (`:liveness-android`)
 - [ ] Implement `Bitmap` and CameraX `ImageProxy` (Y-plane) converters to `GrayscaleFrame` in `com.passiveliveness.android`
@@ -86,16 +86,31 @@
     - `@JvmOverloads fun reset(historicalHashes: LongArray = LongArray(0))`
     - `fun analyze(frameHash: Long): DHashCheckResult`
     - `fun exportSessionHashes(): LongArray`
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/algorithm/ScaleParadoxAnalyzer.kt`
+  - `class ScaleParadoxAnalyzer @JvmOverloads constructor(private val config: LivenessConfig = LivenessConfig())`:
+    - `fun analyze(faceBox: FaceBox?, opticsData: OpticsData?): OpticsCheckResult`
+
+### `:liveness-core` Production Sources (`com.passiveliveness.core.engine`)
+- `liveness-core/src/main/kotlin/com/passiveliveness/core/engine/PassiveLivenessEngine.kt`
+  - `class PassiveLivenessEngine @JvmOverloads constructor(private val config: LivenessConfig = LivenessConfig())`:
+    - `@Synchronized @JvmOverloads fun startSession(historicalHashes: LongArray = LongArray(0))`
+    - `@Synchronized @JvmOverloads fun processFrame(frame: GrayscaleFrame, faceBox: FaceBox?, opticsData: OpticsData? = null): FrameCheckResult`
+    - `@Synchronized fun finishSession(): SessionSummary`
+    - `@Synchronized fun reset()`
 
 ### `:liveness-core` Test Sources
 - `liveness-core/src/test/kotlin/com/passiveliveness/core/model/ModelsTest.kt` — 7 unit tests covering `LivenessConfig`, `GrayscaleFrame`, `FaceBox`, `OpticsData`, and `SessionSummary`.
 - `liveness-core/src/test/kotlin/com/passiveliveness/core/algorithm/DHashCalculatorTest.kt` — 7 unit tests covering identical frames, signed-byte-crossing horizontal gradients, `+25` brightness shift invariance, `±3` sensor noise resilience on `640x480`, inverted scenes, edge dimensions (`9x8`, `137x99`, `1280x720`), and Hamming distance math.
+- `liveness-core/src/test/kotlin/com/passiveliveness/core/algorithm/TemporalHashAnalyzerTest.kt` — 6 unit tests covering normal study session, focused still student tolerance, frozen photo static detection without loop false positive, looped dynamic video with noise, cross-day replay threshold, and `exportSessionHashes()`/`reset()`.
+- `liveness-core/src/test/kotlin/com/passiveliveness/core/algorithm/ScaleParadoxAnalyzerTest.kt` — 6 unit tests covering real human scale (~1.82m / 19.39 cm), laptop screen spoof (~30 cm / 5.12 cm), phone screen spoof (~20 cm / 2.84 cm), giant anomaly (10m AF), null/uncalibrated `UNSUPPORTED`, and zero/NaN/negative/null-face `INVALID_DATA`.
+- `liveness-core/src/test/kotlin/com/passiveliveness/core/engine/PassiveLivenessEngineTest.kt` — 8 unit tests covering 40-frame 30-min study session, single autofocus glitch tolerance, laptop screen spoof failure, fallback-mode intra-session loop attack, cross-day replay attack, uncalibrated/null optics fallback (`100` score), consecutive misses exceeded, and empty session.
+- `liveness-core/src/test/java/com/passiveliveness/core/JavaInteropTest.java` — 1 pure Java JUnit 5 test verifying default `@JvmOverloads` constructors/methods and `DHashCalculator`/`PassiveLivenessEngine` consumption from Java.
 
 ---
 
 ## Last Build Status
 
-- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-core:compileKotlin --rerun-tasks` compiled `TemporalHashAnalyzer.kt` cleanly with zero errors and zero warnings; prior `:liveness-core:test` run: 14/14 tests passed)
+- **Status:** `BUILD SUCCESSFUL` (`./gradlew :liveness-core:test --rerun-tasks` passed — 35/35 Kotlin & Java tests passed: `ModelsTest` 7/7, `DHashCalculatorTest` 7/7, `TemporalHashAnalyzerTest` 6/6, `ScaleParadoxAnalyzerTest` 6/6, `PassiveLivenessEngineTest` 8/8, `JavaInteropTest` 1/1; 0 skipped, 0 failures, 0 errors; `liveness-core-0.1.0.jar`: 39,682 bytes; zero `android.*` imports)
 - **Toolchain Versions:**
   - **Gradle Wrapper:** `8.11.1`
   - **Kotlin:** `2.0.21` (`org.jetbrains.kotlin.jvm`, `org.jetbrains.kotlin.android`)

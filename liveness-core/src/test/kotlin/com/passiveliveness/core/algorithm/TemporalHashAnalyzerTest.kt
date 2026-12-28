@@ -90,7 +90,7 @@ class TemporalHashAnalyzerTest {
     fun `cross day replay triggers only after minimum matching frames threshold`() {
         val analyzer = TemporalHashAnalyzer(LivenessConfig(minCrossDayMatchesToFlag = 3, crossDayHammingThreshold = 4))
         val previousDayHashes = longArrayOf(
-            0xAAAA_BBBB_CCCC_DDDDL,
+            0x7AAA_BBBB_CCCC_DDDDL,
             0x1111_2222_3333_4444L,
             0x5555_6666_7777_8888L,
         )
